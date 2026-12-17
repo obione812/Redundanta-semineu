@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulare Redundanță Termoșemineu</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { font-family: Arial, sans-serif; background: #f0f2f5; padding: 12px; margin: 0; color: #222; }
+  .box { max-width: 1050px; margin: auto; background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 3px 10px rgba(0,0,0,0.1); }
+  h2 { text-align: center; color: #1a365d; margin-top: 0; font-size: 20px; }
+  .grid { display: flex; gap: 15px; flex-wrap: wrap; margin-bottom: 18px; }
+  .card { flex: 1; min-width: 240px; background: #edf2f7; padding: 15px; border-radius: 8px; }
+  .card h4 { margin: 0 0 10px 0; border-bottom: 1px solid #cbd5e0; padding-bottom: 5px; }
+  .temp-val { font-size: 26px; font-weight: bold; color: #e53e3e; text-align: center; margin: 5px 0; }
+  .row { display: flex; justify-content: center; gap: 6px; margin-bottom: 10px; }
+  button { cursor: pointer; border: none; border-radius: 5px; font-weight: bold; padding: 10px 12px; font-size: 13px; touch-action: manipulation; }
+  .btn-t { background: #cbd5e0; color: #111; flex: 1; }
+  .btn-t:hover { background: #a0aec0; }
+  .btn-full { width: 100%; margin-bottom: 8px; color: #fff; padding: 11px; }
+  .on { background: #38a169; }
+  .off { background: #e53e3e; }
+  .warn { background: #dd6b20; }
+  .node { flex: 1; min-width: 200px; border: 2px solid #cbd5e0; border-radius: 8px; padding: 12px; background: #f8fafc; }
+  .node h4 { margin: 0 0 8px 0; background: #e2e8f0; padding: 5px; text-align: center; border-radius: 4px; }
+  .act-norm { border-color: #e53e3e; background: #fff5f5; }
+  .act-byp { border-color: #dd6b20; background: #fffaf0; }
+  .log { background: #1a202c; color: #e2e8f0; padding: 15px; border-radius: 8px; font-family: monospace; font-size: 14px; line-height: 1.5; word-break: break-word; }
+</style>
+</head>
+<body>
+<div class="box">
+  <h2>Simulare Redundanță: Avansa 110-E + Afriso GTK 7RD + Salus RM-16A</h2>
+
+  <div class="grid">
+    <div class="card">
+      <h4>1. Temperatură Apă Cazan</h4>
+      <div class="temp-val"><span id="tVal">45</span> °C</div>
+      <div class="row">
+        <button type="button" class="btn-t" onclick="addT(-5)">-5°</button>
+        <button type="button" class="btn-t" onclick="addT(-1)">-1°</button>
+        <button type="button" class="btn-t" onclick="addT(1)">+1°</button>
+        <button type="button" class="btn-t" onclick="addT(5)">+5°</button>
+      </div>
+      <input type="range" id="tSlide" min="20" max="95" value="45" style="width:100%" oninput="setT(this.value)">
+      <div style="font-size:12px; color:#555; margin-top:6px;">Avansa: ≥60°C | Afriso (Bypass): ≥75°C</div>
+    </div>
+
+    <div class="card">
+      <h4>2. Alimentare &amp; Siguranțe</h4>
+      <button type="button" id="bUps" class="btn-full on" onclick="tog('ups')">UPS 230V: PORNIT</button>
+      <button type="button" id="bF1" class="btn-full on" onclick="tog('f1')">Siguranță F1 (Normal): CUPLATĂ</button>
+      <button type="button" id="bF2" class="btn-full on" onclick="tog('f2')">Siguranță F2 (Bypass): CUPLATĂ</button>
+    </div>
+
+    <div class="card">
+      <h4>3. Simulare Defecte</h4>
+      <button type="button" id="bAv" class="btn-full on" onclick="tog('fault')">Avansa 110-E: FUNCȚIONAL</button>
+      <div style="font-size:12px; color:#555;">Simulează blocarea releului din Avansa (nu mai pornește pompa la ≥60°C).</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="node" id="nAv">
+      <h4>AVANSA 110-E</h4>
+      <div>Alimentare F1: <b id="sAvP">OK</b></div>
+      <div>Stare: <b id="sAvS">Așteptare (&lt;60°C)</b></div>
+      <div>Ieșire L Pompă: <b id="sAvO">0V</b></div>
+    </div>
+
+    <div class="node" id="nAf">
+      <h4>AFRISO GTK 7RD</h4>
+      <div>Alimentare F2: <b id="sAfP">OK</b></div>
+      <div>Contact C→2 (NO): <b id="sAfO">DESCHIS (&lt;75°C)</b></div>
+    </div>
+
+    <div class="node" id="nSa">
+      <h4>SALUS RM-16A</h4>
+      <div>Alimentare F2: <b id="sSaP">OK</b></div>
+      <div>Comandă SL: <b id="sSaSL">0V (Repaus)</b></div>
+      <div>Contact Releu: <b id="sSaR">NC → COM</b></div>
+    </div>
+
+    <div class="node" id="nPu" style="text-align:center;">
+      <h4>POMPĂ CIRCULAȚIE</h4>
+      <div style="font-size:18px; margin:10px 0;"><b id="sPu" style="color:#e53e3e">OPRITĂ</b></div>
+      <div style="font-size:12px;" id="sPuSrc">Sursă: Niciuna</div>
+    </div>
+  </div>
+
+  <div class="log" id="log"></div>
+</div>
+
+<script>
+  var st = { t: 45, ups: true, f1: true, f2: true, fault: false };
+
+  function setT(v) {
+    st.t = Math.max(20, Math.min(95, parseInt(v, 10) || 45));
+    document.getElementById('tVal').innerText = st.t;
+    document.getElementById('tSlide').value = st.t;
+    run();
+  }
+
+  function addT(d) {
+    setT(st.t + d);
+  }
+
+  function tog(k) {
+    st[k] = !st[k];
+    document.getElementById('bUps').className = 'btn-full ' + (st.ups ? 'on' : 'off');
+    document.getElementById('bUps').innerText = st.ups ? 'UPS 230V: PORNIT' : 'UPS 230V: OPRIT';
+
+    document.getElementById('bF1').className = 'btn-full ' + (st.f1 ? 'on' : 'off');
+    document.getElementById('bF1').innerText = st.f1 ? 'Siguranță F1 (Normal): CUPLATĂ' : 'Siguranță F1 (Normal): SĂRITĂ';
+
+    document.getElementById('bF2').className = 'btn-full ' + (st.f2 ? 'on' : 'off');
+    document.getElementById('bF2').innerText = st.f2 ? 'Siguranță F2 (Bypass): CUPLATĂ' : 'Siguranță F2 (Bypass): SĂRITĂ';
+
+    document.getElementById('bAv').className = 'btn-full ' + (!st.fault ? 'on' : 'warn');
+    document.getElementById('bAv').innerText = !st.fault ? 'Avansa 110-E: FUNCȚIONAL' : 'Avansa 110-E: DEFECT (Blocat)';
+    run();
+  }
+
+  function run() {
+    var p1 = st.ups && st.f1;
+    var p2 = st.ups && st.f2;
+    var avOut = p1 && !st.fault && (st.t >= 60);
+    var afClose = (st.t >= 75);
+    var sl = p2 && afClose;
+    var pump = sl || avOut;
+
+    document.getElementById('sAvP').innerText = p1 ? '230V OK' : 'FĂRĂ TENSIUNE';
+    document.getElementById('sAvS').innerText = !p1 ? 'Oprit' : (st.fault ? 'DEFECT' : (st.t >= 60 ? 'Cere căldură (≥60°C)' : 'Sub 60°C'));
+    document.getElementById('sAvO').innerText = avOut ? '230V ACTIV' : '0V';
+    document.getElementById('nAv').className = 'node ' + (avOut ? 'act-norm' : '');
+
+    document.getElementById('sAfP').innerText = p2 ? '230V OK' : 'FĂRĂ TENSIUNE';
+    document.getElementById('sAfO').innerText = afClose ? 'ÎNCHIS (≥75°C)' : 'DESCHIS (<75°C)';
+    document.getElementById('nAf').className = 'node ' + (sl ? 'act-byp' : '');
+
+    document.getElementById('sSaP').innerText = p2 ? '230V OK' : 'FĂRĂ TENSIUNE';
+    document.getElementById('sSaSL').innerText = sl ? '230V ACTIV' : '0V (Repaus)';
+    document.getElementById('sSaR').innerText = sl ? 'NO → COM (BYPASS)' : 'NC → COM (Normal)';
+    document.getElementById('nSa').className = 'node ' + (sl ? 'act-byp' : '');
+
+    var puEl = document.getElementById('sPu');
+    puEl.innerText = pump ? 'PORNITĂ (230V)' : 'OPRITĂ';
+    puEl.style.color = pump ? '#38a169' : '#e53e3e';
+    document.getElementById('nPu').className = 'node ' + (sl ? 'act-byp' : (avOut ? 'act-norm' : ''));
+    document.getElementById('sPuSrc').innerText = sl ? 'Sursă: BYPASS (F2 → Punte L-NO)' : (avOut ? 'Sursă: NORMAL (F1 → Avansa → NC)' : 'Sursă: Niciuna');
+
+    var msg = '<b>Status (' + st.t + '°C):</b> ';
+    if (!st.ups) msg += 'AVARIE TOTALĂ: UPS oprit, pompa nu are alimentare.';
+    else if (sl) msg += 'REDUNDANȚĂ ACTIVĂ: Afriso (≥75°C) a alimentat borna SL. Salus a comutat pe NO→COM și alimentează pompa din F2.';
+    else if (avOut) msg += 'FUNCȚIONARE NORMALĂ: Avansa alimentează pompa prin contactul NC→COM al releului Salus.';
+    else if ((st.fault || !p1) && st.t >= 60) msg += 'AVANSA INACTIV: Pompa așteaptă pragul de 75°C pentru ca termostatul mecanic Afriso să preia comanda.';
+    else if (!p2 && st.t >= 75) msg += 'PERICOL: Temperatura ≥75°C, dar siguranța F2 este sărită! Bypass-ul nu are tensiune.';
+    else msg += 'Sistem în așteptare (sub 60°C).';
+
+    document.getElementById('log').innerHTML = msg;
+  }
+
+  run();
+</script>
+</body>
+</html>
